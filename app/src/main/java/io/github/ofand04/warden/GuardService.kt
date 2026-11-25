@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
+import android.util.Log
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
@@ -45,10 +46,10 @@ class GuardService : Service() {
     private var photoJob: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
 
-    private var wasPlugged = false
     private var receiverRegistered = false
     private var cameraAllowed = false
-    private var stopping = false
+    @Volatile private var alarmStarted = false
+    @Volatile private var stopping = false
 
     private val powerReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -72,7 +73,11 @@ class GuardService : Service() {
             return START_NOT_STICKY
         }
         if (intent?.action == ACTION_ARM) {
-            prefs.armed = true
+            stopping = false
+            alarmStarted = false
+            val pluggedAtArm = Power.isPlugged(this)
+            prefs.armWithBaseline(pluggedAtArm)
+            Log.i(TAG, "Protection armed; charger connected=$pluggedAtArm")
         }
         if (!prefs.armed && !prefs.alarmActive) {
             // Nothing to guard (service was restarted by the system after a clean disarm).
@@ -80,14 +85,31 @@ class GuardService : Service() {
             shutdown()
             return START_NOT_STICKY
         }
-        val resumed = intent?.action != ACTION_ARM
-        if (prefs.alarmActive) {
+        val foregroundStarted = if (prefs.alarmActive) {
             startForegroundSafely(Notif.alarm(this))
-            beginAlarm(resumed = true)
         } else {
             startForegroundSafely(Notif.armed(this, degraded = false))
-            if (!cameraAllowed) notify(Notif.armed(this, degraded = true))
-            beginArmed(fresh = !resumed)
+        }
+        if (!foregroundStarted) {
+            if (intent?.action == ACTION_ARM) prefs.clearProtection()
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+
+        if (prefs.alarmActive) {
+            beginAlarm()
+        } else {
+            if (!cameraAllowed || !prefs.channelReady()) {
+                notify(
+                    Notif.armed(
+                        this,
+                        degraded = true,
+                        cameraPermission = hasCameraPermission(),
+                        channelReady = prefs.channelReady(),
+                    ),
+                )
+            }
+            beginArmed()
         }
         return START_STICKY
     }
@@ -99,6 +121,7 @@ class GuardService : Service() {
         unregisterPower()
         camera?.close()
         camera = null
+        alarmStarted = false
         scope.cancel()
         GuardStatus.serviceRunning = false
         super.onDestroy()
@@ -106,43 +129,59 @@ class GuardService : Service() {
 
     // ---------------------------------------------------------------- armed
 
-    private fun beginArmed(fresh: Boolean) {
-        
+    private fun beginArmed() {
         GuardStatus.mode.value = Mode.ARMED
-        wasPlugged = Power.isPlugged(this)
+        // The screen can be off for hours while armed. Keep the CPU available for charger
+        // broadcasts and the fallback poll; this is released on disarm or service destruction.
+        acquireWakeLock()
         registerPower()
+        checkPower()
         powerJob?.cancel()
         powerJob = scope.launch {
             while (isActive) {
                 checkPower()
-                delay(500)
+                delay(POWER_POLL_INTERVAL_MS)
             }
         }
     }
 
     @Synchronized
     private fun checkPower() {
+        if (stopping || !prefs.armed || GuardStatus.mode.value != Mode.ARMED) return
+
         val plugged = Power.isPlugged(this)
-        val unplugged = wasPlugged && !plugged
-        wasPlugged = plugged
-        if (unplugged && GuardStatus.mode.value == Mode.ARMED && !stopping) {
-            prefs.alarmActive = true
+        val previous = prefs.lastKnownPlugged
+        // Only write when the state changes; the persisted edge lets a sticky-service restart
+        // detect that the cable was removed while the process was not alive.
+        if (previous == true && !plugged) {
+            // Persist the alarm before updating the edge baseline. If Android kills the process
+            // between these writes, the alarm flag still guarantees that it resumes on restart.
+            prefs.activateAlarm(plugged)
+            Log.w(TAG, "Charger removal detected; starting alarm")
             notify(Notif.alarm(this))
-            beginAlarm(resumed = false)
+            beginAlarm()
+        } else if (previous == null || previous != plugged) {
+            prefs.lastKnownPlugged = plugged
         }
     }
 
     // ---------------------------------------------------------------- alarm
 
-    private fun beginAlarm(resumed: Boolean) {
+    @Synchronized
+    private fun beginAlarm() {
+        if (stopping || alarmStarted) return
+        alarmStarted = true
         GuardStatus.mode.value = Mode.ALARM
+        Log.i(TAG, "Alarm sequence started")
         acquireWakeLock()
         registerPower()
 
         // Sound first: every millisecond counts once the cable is out.
         siren.start()
         tightenKeyguard()
-        if (!resumed) lockScreen()
+        // Re-lock even after a service restart. A persisted alarm must never resume silently
+        // just because Android recreated the service after the user had opened the lock screen.
+        lockScreen()
 
         startUnlockWatch()
         startPhotoLoop()
@@ -169,7 +208,7 @@ class GuardService : Service() {
 
     private fun startPhotoLoop() {
         photoJob?.cancel()
-        if (!cameraAllowed || !hasCameraPermission()) return
+        if (!cameraAllowed || !hasCameraPermission() || !prefs.channelReady()) return
         photoJob = scope.launch {
             val cam = SelfieCamera(this@GuardService).also { camera = it }
             val queue = KChannel<List<ByteArray>>(2, BufferOverflow.DROP_OLDEST)
@@ -225,9 +264,11 @@ class GuardService : Service() {
 
     // ---------------------------------------------------------------- shutdown
 
+    @Synchronized
     private fun shutdown() {
         if (stopping) return
         stopping = true
+        Log.i(TAG, "Protection stopped")
         powerJob?.cancel()
         unlockJob?.cancel()
         photoJob?.cancel()
@@ -235,8 +276,8 @@ class GuardService : Service() {
         restoreKeyguard()
         releaseWakeLock()
         unregisterPower()
-        prefs.alarmActive = false
-        prefs.armed = false
+        prefs.clearProtection()
+        alarmStarted = false
         GuardStatus.mode.value = Mode.OFF
 
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
@@ -253,16 +294,18 @@ class GuardService : Service() {
      * Camera access is only granted to a foreground service that was started while the app was
      * visible. If that is not the case (boot, restart) we fall back to a siren-only service.
      */
-    private fun startForegroundSafely(notification: Notification) {
+    private fun startForegroundSafely(notification: Notification): Boolean {
         val special = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
+        cameraAllowed = false
         if (Build.VERSION.SDK_INT >= 30 && hasCameraPermission()) {
             val withCamera = special or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
             try {
                 ServiceCompat.startForeground(this, Notif.ID_GUARD, notification, withCamera)
                 cameraAllowed = true
-                return
+                return true
             } catch (e: Exception) {
                 cameraAllowed = false
+                Log.w(TAG, "Camera foreground-service type unavailable; using siren-only mode", e)
             }
         } else if (Build.VERSION.SDK_INT < 30) {
             cameraAllowed = hasCameraPermission()
@@ -270,8 +313,11 @@ class GuardService : Service() {
         try {
             ServiceCompat.startForeground(this, Notif.ID_GUARD, notification, special)
         } catch (e: Exception) {
-            stopSelf()
+            cameraAllowed = false
+            Log.e(TAG, "Could not start the foreground guard service", e)
+            return false
         }
+        return true
     }
 
     private fun notify(notification: Notification) {
@@ -299,8 +345,9 @@ class GuardService : Service() {
     private fun acquireWakeLock() {
         if (wakeLock?.isHeld == true) return
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "warden:alarm").apply {
-            acquire(6 * 60 * 60 * 1000L)
+        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "warden:guard").apply {
+            setReferenceCounted(false)
+            acquire()
         }
     }
 
@@ -313,7 +360,9 @@ class GuardService : Service() {
         const val ACTION_ARM = "io.github.ofand04.warden.ARM"
         const val ACTION_DISARM = "io.github.ofand04.warden.DISARM"
         const val ACTION_RESTORE = "io.github.ofand04.warden.RESTORE"
+        private const val TAG = "WardenGuard"
         private const val PHOTO_INTERVAL_MS = 1000L
+        private const val POWER_POLL_INTERVAL_MS = 1000L
 
         fun arm(context: Context) {
             ContextCompat.startForegroundService(

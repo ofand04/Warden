@@ -7,9 +7,11 @@ Arm it while plugged in. If the cable is pulled, Warden:
 - locks the screen and turns fingerprint/face unlock off until the alarm ends,
 - plays a hard-clipped siren on the alarm stream at maximum volume, through the built-in speaker, and puts the volume back to maximum ten times a second so the volume keys cannot lower it,
 - keeps going when the charger is plugged back in. It only stops once the phone is unlocked with its PIN, pattern or password,
-- takes a photo with the front and the back camera about once a second and sends them to your contact.
+- optionally takes a photo with the front and the back camera about once a second and sends them to your Telegram contact.
 
 Turning Warden off while it is armed also asks for the phone password.
+
+The siren is synthesized at runtime by `Siren.kt`; the project does not contain a separate WAV, MP3 or other siren audio file.
 
 ## Sending the photos
 
@@ -21,7 +23,9 @@ Telegram setup: talk to `@BotFather`, create a bot, copy the token, open the bot
 
 ## First launch
 
-Warden asks for camera access, notification permission and device admin, one after the other. A checklist on the main screen shows anything still missing (screen lock, battery optimisation, Do Not Disturb access).
+Warden asks for camera access, notification permission and device admin, one after the other. Camera access and Telegram are optional for the core alarm: without them, charger removal still activates the siren and screen lock, but no photos are captured or delivered. A screen lock and device-admin access are required. The checklist also shows battery optimisation and Do Not Disturb access.
+
+While armed, Warden keeps a partial CPU wake lock so charger monitoring continues with the display off, and stores the last charger state so a sticky-service restart can detect a cable removal that happened while the process was being recreated. This uses more battery while armed. Exempt Warden from battery optimisation and allow background/autostart activity in the phone manufacturer's battery settings for best reliability.
 
 ## Known limits
 

@@ -39,19 +39,28 @@ object Notif {
         )
     }
 
-    fun armed(context: Context, degraded: Boolean): Notification =
-        NotificationCompat.Builder(context, CH_GUARD)
+    fun armed(
+        context: Context,
+        degraded: Boolean,
+        cameraPermission: Boolean = true,
+        channelReady: Boolean = true,
+    ): Notification {
+        val detail = when {
+            !cameraPermission -> "Siren protection is active; allow camera access for photos."
+            !channelReady -> "Siren protection is active; configure Telegram for photo delivery."
+            degraded -> "Siren protection is active; open Warden to restore background photo capture."
+            else -> "The siren fires if the charger is unplugged."
+        }
+        return NotificationCompat.Builder(context, CH_GUARD)
             .setSmallIcon(R.drawable.ic_stat_shield)
             .setContentTitle("Warden is armed")
-            .setContentText(
-                if (degraded) "Open Warden once to restore photo capture."
-                else "The siren fires if the charger is unplugged.",
-            )
+            .setContentText(detail)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setContentIntent(openApp(context))
             .build()
+    }
 
     fun alarm(context: Context): Notification =
         NotificationCompat.Builder(context, CH_ALARM)

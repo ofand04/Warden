@@ -176,11 +176,9 @@ fun WardenScreen() {
         when (mode) {
             Mode.OFF -> {
                 val problem = when {
-                    !setup.camera -> "Allow camera access first."
                     !setup.admin -> "Enable device admin first."
                     !setup.secure -> "Set a screen lock (PIN, pattern or password) first."
                     !plugged -> "Plug in the charger before arming."
-                    !prefs.channelReady() -> prefs.channelHint()
                     else -> null
                 }
                 if (problem != null) {
@@ -196,7 +194,11 @@ fun WardenScreen() {
                     "Turn off Warden",
                     "Enter your phone password to disarm.",
                 )
-                if (intent != null) credentialLauncher.launch(intent) else GuardService.disarm(ctx)
+                if (intent != null) {
+                    credentialLauncher.launch(intent)
+                } else {
+                    banner = "Secure credential confirmation is unavailable. Unlock the phone normally before disarming."
+                }
             }
             Mode.ALARM -> banner = "Unlock the phone with its password to stop the siren."
         }
@@ -331,7 +333,7 @@ fun WardenScreen() {
             Panel {
                 SectionTitle("Protection checklist")
                 Spacer(Modifier.height(6.dp))
-                CheckRow("Camera access", "Needed for selfies from both cameras", setup.camera, required = true) {
+                CheckRow("Camera access", "Optional: enables front and back camera alerts", setup.camera, required = false) {
                     fixCamera()
                 }
                 CheckRow("Device admin", "Locks the screen when the alarm fires", setup.admin, required = true) {

@@ -13,6 +13,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
+import android.util.Log
 import kotlin.math.PI
 import kotlin.math.sin
 import kotlin.math.tanh
@@ -25,13 +26,12 @@ class Siren(context: Context) {
     private val ctx = context.applicationContext
     private val audio = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val main = Handler(Looper.getMainLooper())
+    private val prefs = Prefs(ctx)
 
     private var track: AudioTrack? = null
     private var booster: LoudnessEnhancer? = null
     private var focus: AudioFocusRequest? = null
     private var active = false
-    private var userAlarmVolume = -1
-    private var previousFilter = -1
 
     private val attrs = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_ALARM)
@@ -49,7 +49,12 @@ class Siren(context: Context) {
     fun start() {
         if (active) return
         active = true
-        userAlarmVolume = runCatching { audio.getStreamVolume(AudioManager.STREAM_ALARM) }.getOrDefault(-1)
+        val savedVolume = prefs.savedAlarmVolume
+        if (savedVolume < 0) {
+            runCatching { audio.getStreamVolume(AudioManager.STREAM_ALARM) }.getOrDefault(-1).also {
+                if (it >= 0) prefs.savedAlarmVolume = it
+            }
+        }
         lowerDndWall()
         requestFocus()
         forceMaxVolume()
@@ -60,15 +65,21 @@ class Siren(context: Context) {
 
     @Synchronized
     fun stop() {
-        if (!active) return
         active = false
         main.removeCallbacks(watchdog)
         releaseTrack()
         focus?.let { runCatching { audio.abandonAudioFocusRequest(it) } }
         focus = null
         runCatching { ctx.getSystemService(Vibrator::class.java)?.cancel() }
-        if (userAlarmVolume >= 0) {
-            runCatching { audio.setStreamVolume(AudioManager.STREAM_ALARM, userAlarmVolume, 0) }
+
+        // Read persisted values as well: a fresh Siren instance may be stopping an alarm
+        // resumed after Android killed the previous process.
+        val savedVolume = prefs.savedAlarmVolume
+        if (savedVolume >= 0) {
+            val restored = runCatching {
+                audio.setStreamVolume(AudioManager.STREAM_ALARM, savedVolume, 0)
+            }.isSuccess
+            if (restored) prefs.savedAlarmVolume = -1
         }
         restoreDnd()
     }
@@ -78,19 +89,25 @@ class Siren(context: Context) {
         runCatching {
             val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             if (nm.isNotificationPolicyAccessGranted) {
-                previousFilter = nm.currentInterruptionFilter
+                if (prefs.savedInterruptionFilter == Int.MIN_VALUE) {
+                    val current = nm.currentInterruptionFilter
+                    if (current >= 0) prefs.savedInterruptionFilter = current
+                }
                 nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
             }
         }
     }
 
     private fun restoreDnd() {
-        if (previousFilter < 0) return
+        val previous = prefs.savedInterruptionFilter
+        if (previous == Int.MIN_VALUE) return
         runCatching {
             val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            if (nm.isNotificationPolicyAccessGranted) nm.setInterruptionFilter(previousFilter)
+            if (nm.isNotificationPolicyAccessGranted) {
+                nm.setInterruptionFilter(previous)
+                prefs.savedInterruptionFilter = Int.MIN_VALUE
+            }
         }
-        previousFilter = -1
     }
 
     @Synchronized
@@ -129,6 +146,7 @@ class Siren(context: Context) {
 
     private fun rebuildTrack() {
         releaseTrack()
+        var candidate: AudioTrack? = null
         runCatching {
             val pcm = PCM
             val t = AudioTrack.Builder()
@@ -143,6 +161,7 @@ class Siren(context: Context) {
                 .setTransferMode(AudioTrack.MODE_STATIC)
                 .setBufferSizeInBytes(pcm.size * 2)
                 .build()
+            candidate = t
             t.write(pcm, 0, pcm.size)
             t.setLoopPoints(0, pcm.size, -1)
             t.setVolume(AudioTrack.getMaxVolume())
@@ -158,6 +177,10 @@ class Siren(context: Context) {
             }.getOrNull()
             t.play()
             track = t
+            candidate = null
+        }.onFailure { error ->
+            runCatching { candidate?.release() }
+            Log.e(TAG, "Unable to initialize siren audio track", error)
         }
     }
 
@@ -182,6 +205,7 @@ class Siren(context: Context) {
     private class Seg(val seconds: Double, val from: Double, val to: Double)
 
     companion object {
+        private const val TAG = "WardenSiren"
         private const val SAMPLE_RATE = 44100
         private const val WATCHDOG_MS = 100L
         private const val BOOST_MB = 900
