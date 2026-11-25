@@ -47,6 +47,15 @@ class Prefs(context: Context) {
         get() = sp.getInt("kg_mask", -1)
         set(v) = sp.edit().putInt("kg_mask", v).apply()
 
+    /** Preserve alarm audio settings across service restarts. */
+    var savedAlarmVolume: Int
+        get() = sp.getInt("alarm_volume", -1)
+        set(v) { sp.edit().putInt("alarm_volume", v).commit() }
+
+    var savedInterruptionFilter: Int
+        get() = sp.getInt("interruption_filter", Int.MIN_VALUE)
+        set(v) { sp.edit().putInt("interruption_filter", v).commit() }
+
     fun channelReady(): Boolean =
         botToken.isNotBlank() && chatId.isNotBlank()
 
