@@ -95,11 +95,52 @@ class SelfieCamera(context: Context) {
                         b.addTarget(r.surface)
                         b.set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
                         b.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
+                        b.set(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_AUTO)
                         if (canAutoFocus) {
                             b.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
                         }
+
+                        // Request the camera HAL's highest-quality still-image processing modes
+                        // where the device advertises support for them.
+                        fun setBestAvailable(
+                            key: CaptureRequest.Key<Int>,
+                            available: IntArray?,
+                            preferred: Int,
+                        ) {
+                            if (available?.contains(preferred) == true) b.set(key, preferred)
+                        }
+                        setBestAvailable(
+                            CaptureRequest.NOISE_REDUCTION_MODE,
+                            chars.get(CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES),
+                            CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY,
+                        )
+                        setBestAvailable(
+                            CaptureRequest.EDGE_MODE,
+                            chars.get(CameraCharacteristics.EDGE_AVAILABLE_EDGE_MODES),
+                            CaptureRequest.EDGE_MODE_HIGH_QUALITY,
+                        )
+                        setBestAvailable(
+                            CaptureRequest.HOT_PIXEL_MODE,
+                            chars.get(CameraCharacteristics.HOT_PIXEL_AVAILABLE_HOT_PIXEL_MODES),
+                            CaptureRequest.HOT_PIXEL_MODE_HIGH_QUALITY,
+                        )
+                        setBestAvailable(
+                            CaptureRequest.SHADING_MODE,
+                            chars.get(CameraCharacteristics.SHADING_AVAILABLE_MODES),
+                            CaptureRequest.SHADING_MODE_HIGH_QUALITY,
+                        )
+                        setBestAvailable(
+                            CaptureRequest.COLOR_CORRECTION_ABERRATION_MODE,
+                            chars.get(CameraCharacteristics.COLOR_CORRECTION_AVAILABLE_ABERRATION_MODES),
+                            CaptureRequest.COLOR_CORRECTION_ABERRATION_MODE_HIGH_QUALITY,
+                        )
+                        setBestAvailable(
+                            CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
+                            chars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION),
+                            CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON,
+                        )
                         b.set(CaptureRequest.JPEG_ORIENTATION, orientation)
-                        b.set(CaptureRequest.JPEG_QUALITY, 80.toByte())
+                        b.set(CaptureRequest.JPEG_QUALITY, 100.toByte())
                         s.capture(b.build(), null, handler)
                     } catch (e: Exception) {
                         finish(null)
@@ -178,14 +219,15 @@ class SelfieCamera(context: Context) {
         val sizes = c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
             ?.getOutputSizes(ImageFormat.JPEG)
             ?: return Size(640, 480)
-        return sizes.filter { it.width <= MAX_WIDTH }.maxByOrNull { it.width * it.height }
-            ?: sizes.minByOrNull { it.width * it.height }
+        // Do not cap JPEG output at 1600px: that discarded most of the sensor's detail.
+        // Prefer the largest native still size advertised by the camera HAL.
+        return sizes.maxByOrNull { it.width.toLong() * it.height.toLong() }
             ?: Size(640, 480)
     }
 
     companion object {
-        private const val TIMEOUT_MS = 6000L
-        private const val WARMUP_FRAMES = 3
-        private const val MAX_WIDTH = 1600
+        private const val TIMEOUT_MS = 12000L
+        // Give auto-exposure, auto-white-balance and continuous autofocus more time to settle.
+        private const val WARMUP_FRAMES = 6
     }
 }
