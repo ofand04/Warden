@@ -13,11 +13,9 @@ Turning Warden off while it is armed also asks for the phone password.
 
 ## Sending the photos
 
-| Channel  | How it works                                                                                   |
-|----------|------------------------------------------------------------------------------------------------|
-| Telegram | Fully automatic through a bot you create. Photos go out as an album and are never written to disk. |
-| WhatsApp | No silent send exists. Photos are kept privately during the alarm; a notification lets you forward them once you unlock. Uses `jid` targeting, falls back to `wa.me/<number>`. |
-| Signal   | Same as WhatsApp: no silent send, so photos are forwarded through the share sheet after unlock. |
+| Channel | How it works |
+|---------|--------------|
+| Telegram | The only supported delivery channel. Photos are sent automatically through your Telegram bot as an album and are never written to disk. |
 
 Telegram setup: talk to `@BotFather`, create a bot, copy the token, open the bot, press Start, paste the token in Warden and tap **Find my chat**. **Send test selfies** runs the whole path once.
 

@@ -6,16 +6,10 @@ import kotlinx.coroutines.delay
 /** Sends a batch of captured photos through whichever channel the user picked. */
 class PhotoSender(private val context: Context, private val prefs: Prefs) {
 
-    /** @return true when the batch left the phone (Telegram) or was stored for manual forwarding. */
+    /** Sends captured photos exclusively through Telegram. */
     suspend fun deliver(photos: List<ByteArray>): Boolean {
         if (photos.isEmpty()) return false
-        return when (prefs.channel) {
-            Channel.TELEGRAM -> sendTelegram(photos)
-            Channel.WHATSAPP, Channel.SIGNAL -> {
-                Evidence.save(context, photos)
-                true
-            }
-        }
+        return sendTelegram(photos)
     }
 
     private suspend fun sendTelegram(photos: List<ByteArray>): Boolean {

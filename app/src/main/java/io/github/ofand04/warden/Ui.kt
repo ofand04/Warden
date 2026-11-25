@@ -102,7 +102,6 @@ fun WardenScreen() {
     var channel by remember { mutableStateOf(prefs.channel) }
     var token by remember { mutableStateOf(prefs.botToken) }
     var chatId by remember { mutableStateOf(prefs.chatId) }
-    var phone by remember { mutableStateOf(prefs.phone) }
     var busy by remember { mutableStateOf(false) }
     var testMsg by remember { mutableStateOf<String?>(null) }
 
@@ -153,15 +152,6 @@ fun WardenScreen() {
                 if (needed) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) else phase = 2
             }
             2 -> if (AdminReceiver.isActive(ctx)) phase = 3 else adminLauncher.launch(AdminReceiver.requestIntent(ctx))
-        }
-    }
-
-    val evidenceRequested by activity.evidenceRequest
-    LaunchedEffect(evidenceRequested) {
-        if (evidenceRequested) {
-            activity.evidenceRequest.value = false
-            val ok = Share.launch(ctx, prefs.channel, prefs.phone, Evidence.uris(ctx))
-            if (!ok) banner = "Could not open ${prefs.channel.label}."
         }
     }
 
@@ -255,23 +245,19 @@ fun WardenScreen() {
                 busy = false
                 return@launch
             }
-            when (prefs.channel) {
-                Channel.TELEGRAM -> {
-                    testMsg = "Sending..."
-                    val r = withContext(Dispatchers.IO) {
-                        Telegram.sendPhotos(
-                            prefs.botToken, prefs.chatId, shots, "Warden test - " + GuardService.caption(),
-                        )
-                    }
-                    testMsg = if (r.ok) "Test sent: ${shots.size} photo(s) delivered." else "Failed: ${r.detail}"
-                }
-                else -> {
-                    Evidence.clear(ctx)
-                    Evidence.save(ctx, shots)
-                    val ok = Share.launch(ctx, prefs.channel, prefs.phone, Evidence.uris(ctx))
-                    testMsg = if (ok) "Photos ready. Tap send in ${prefs.channel.label}."
-                    else "Could not open ${prefs.channel.label}. Is it installed?"
-                }
+            testMsg = "Sending through Telegram..."
+            val r = withContext(Dispatchers.IO) {
+                Telegram.sendPhotos(
+                    prefs.botToken,
+                    prefs.chatId,
+                    shots,
+                    "Warden test - " + GuardService.caption(),
+                )
+            }
+            testMsg = if (r.ok) {
+                "Test sent: ${shots.size} photo(s) delivered through Telegram."
+            } else {
+                "Telegram delivery failed: ${r.detail}"
             }
             busy = false
         }
@@ -324,25 +310,7 @@ fun WardenScreen() {
                             border = BorderStroke(1.dp, Outline),
                         ) { Text("Find my chat", color = PurpleSoft) }
                     }
-                    else -> {
-                        Field(
-                            "Contact phone (with country code)", phone, keyboard = KeyboardType.Phone,
-                        ) {
-                            phone = it
-                            prefs.phone = it
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        Hint(
-                            if (channel == Channel.WHATSAPP) {
-                                "${channel.label} has no silent send. Photos are kept privately during an " +
-                                    "alarm and a notification lets you forward them once you unlock. " +
-                                    "Opens the chat through wa.me when the app is missing."
-                            } else {
-                                "${channel.label} has no silent send. Photos are kept privately during an " +
-                                    "alarm and a notification lets you forward them once you unlock."
-                            },
-                        )
-                    }
+
                 }
                 Spacer(Modifier.height(14.dp))
                 Button(

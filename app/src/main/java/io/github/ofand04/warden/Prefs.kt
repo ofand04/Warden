@@ -5,8 +5,6 @@ import android.content.SharedPreferences
 
 enum class Channel(val label: String) {
     TELEGRAM("Telegram"),
-    WHATSAPP("WhatsApp"),
-    SIGNAL("Signal"),
 }
 
 class Prefs(context: Context) {
@@ -34,22 +32,14 @@ class Prefs(context: Context) {
         get() = sp.getString("chat_id", "") ?: ""
         set(v) = sp.edit().putString("chat_id", v.trim()).apply()
 
-    var phone: String
-        get() = sp.getString("phone", "") ?: ""
-        set(v) = sp.edit().putString("phone", v.trim()).apply()
-
     /** Keyguard feature mask that was active before the alarm tightened it, or -1 when untouched. */
     var savedKeyguardMask: Int
         get() = sp.getInt("kg_mask", -1)
         set(v) = sp.edit().putInt("kg_mask", v).apply()
 
-    fun channelReady(): Boolean = when (channel) {
-        Channel.TELEGRAM -> botToken.isNotBlank() && chatId.isNotBlank()
-        Channel.WHATSAPP, Channel.SIGNAL -> true
-    }
+    fun channelReady(): Boolean =
+        botToken.isNotBlank() && chatId.isNotBlank()
 
-    fun channelHint(): String = when (channel) {
-        Channel.TELEGRAM -> "Add your bot token and chat id first."
-        else -> ""
-    }
+    fun channelHint(): String =
+        "Add your Telegram bot token and chat id first."
 }

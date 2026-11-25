@@ -20,9 +20,6 @@
     <uses-feature android:name="android.hardware.camera.front" android:required="false" />
 
     <queries>
-        <package android:name="com.whatsapp" />
-        <package android:name="com.whatsapp.w4b" />
-        <package android:name="org.thoughtcrime.securesms" />
         <package android:name="org.telegram.messenger" />
     </queries>
 
@@ -78,14 +75,5 @@
             </intent-filter>
         </receiver>
 
-        <provider
-            android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.files"
-            android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data
-                android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/file_paths" />
-        </provider>
     </application>
 </manifest>

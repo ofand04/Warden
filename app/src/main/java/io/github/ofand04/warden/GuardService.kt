@@ -68,7 +68,7 @@ class GuardService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_DISARM) {
-            shutdown(showEvidence = false)
+            shutdown()
             return START_NOT_STICKY
         }
         if (intent?.action == ACTION_ARM) {
@@ -77,7 +77,7 @@ class GuardService : Service() {
         if (!prefs.armed && !prefs.alarmActive) {
             // Nothing to guard (service was restarted by the system after a clean disarm).
             startForegroundSafely(Notif.armed(this, degraded = false))
-            shutdown(showEvidence = false)
+            shutdown()
             return START_NOT_STICKY
         }
         val resumed = intent?.action != ACTION_ARM
@@ -107,7 +107,7 @@ class GuardService : Service() {
     // ---------------------------------------------------------------- armed
 
     private fun beginArmed(fresh: Boolean) {
-        if (fresh) Evidence.clear(this)
+        
         GuardStatus.mode.value = Mode.ARMED
         wasPlugged = Power.isPlugged(this)
         registerPower()
@@ -159,7 +159,7 @@ class GuardService : Service() {
                     sawLocked = true
                 } else if (sawLocked) {
                     // Locked earlier, unlocked now: the password (or PIN/pattern) was entered.
-                    shutdown(showEvidence = true)
+                    shutdown()
                     break
                 }
                 delay(150)
@@ -225,7 +225,7 @@ class GuardService : Service() {
 
     // ---------------------------------------------------------------- shutdown
 
-    private fun shutdown(showEvidence: Boolean) {
+    private fun shutdown() {
         if (stopping) return
         stopping = true
         powerJob?.cancel()
@@ -238,10 +238,6 @@ class GuardService : Service() {
         prefs.alarmActive = false
         prefs.armed = false
         GuardStatus.mode.value = Mode.OFF
-
-        val manual = prefs.channel != Channel.TELEGRAM
-        val pending = if (showEvidence && manual) Evidence.count(this) else 0
-        if (pending > 0) Notif.postEvidence(this, pending)
 
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()

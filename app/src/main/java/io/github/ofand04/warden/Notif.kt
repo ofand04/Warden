@@ -11,9 +11,7 @@ import androidx.core.app.NotificationCompat
 object Notif {
     const val CH_GUARD = "guard"
     const val CH_ALARM = "alarm"
-    const val CH_EVIDENCE = "evidence"
     const val ID_GUARD = 41
-    const val ID_EVIDENCE = 42
 
     fun ensureChannels(context: Context) {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -27,9 +25,6 @@ object Notif {
                 setSound(null, null)
                 enableVibration(false)
             },
-        )
-        nm.createNotificationChannel(
-            NotificationChannel(CH_EVIDENCE, "Captured photos", NotificationManager.IMPORTANCE_DEFAULT),
         )
     }
 
@@ -70,15 +65,4 @@ object Notif {
             .setContentIntent(openApp(context))
             .build()
 
-    fun postEvidence(context: Context, count: Int) {
-        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val n = NotificationCompat.Builder(context, CH_EVIDENCE)
-            .setSmallIcon(R.drawable.ic_stat_shield)
-            .setContentTitle("Alarm was triggered")
-            .setContentText("Tap to forward $count captured photos to your contact.")
-            .setAutoCancel(true)
-            .setContentIntent(openApp(context, MainActivity.ACTION_SEND_EVIDENCE))
-            .build()
-        nm.notify(ID_EVIDENCE, n)
-    }
 }
