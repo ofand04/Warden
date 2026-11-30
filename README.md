@@ -41,6 +41,3 @@ Push a tag such as `v1.0.0` (or run the **Release** workflow by hand) and GitHub
 Warden's charger-watching service, arming flow and siren playback follow the design of the open-source app Stay Put by Y20K, which is MIT licensed. The license text, including that copyright notice, is in `LICENSE.md`.
 
 Author: [github.com/ofand04](https://github.com/ofand04)
-
-Based on:
-https://codeberg.org/y20k/stayput
