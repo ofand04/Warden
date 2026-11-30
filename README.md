@@ -11,7 +11,7 @@ Turning Warden off while it is on also asks for the phone password.
 
 ## Telegram setup
 
-Photos are sent through a Telegram bot, which is the only fully automatic channel (WhatsApp and Signal have no silent send). Talk to `@BotFather`, create a bot and copy the token. Open your bot and press Start. In Warden go to Settings, paste the token, tap **Find my chat**, then **Send test selfies** to try the whole path.
+Photos are sent through a Telegram bot, Talk to `@BotFather`, create a bot and copy the token. Open your bot and press Start. In Warden go to Settings, paste the token, tap **Find my chat**, then **Send test selfies** to try the whole path.
 
 ## First launch
 
@@ -21,12 +21,11 @@ Warden asks for camera access, then device admin. The notification permission is
 
 Settings has a **Test siren** button and an **Event log** that records every power broadcast, each alarm step and the camera and Telegram results. It holds technical events only: no tokens, chat ids or photos.
 
-## Known limits
+## limits
 
 - Android has no "camera always" permission. Photos need camera access and a service that was started while the app was on screen. After a reboot the siren and lock still work; photos resume once you open Warden.
 - Many phones cannot run both cameras at once; then the two shots are taken one after the other and the interval is a little over a second.
 - Smart Lock can unlock a phone without the password. Turn it off for full protection.
-- Powering off the phone, or airplane mode from the lock screen, cannot be blocked by an app.
 - Set battery to Unrestricted and allow autostart in your phone maker's settings. Some brands stop background services otherwise.
 
 ## Build
@@ -42,3 +41,6 @@ Push a tag such as `v1.0.0` (or run the **Release** workflow by hand) and GitHub
 Warden's charger-watching service, arming flow and siren playback follow the design of the open-source app Stay Put by Y20K, which is MIT licensed. The license text, including that copyright notice, is in `LICENSE.md`.
 
 Author: [github.com/ofand04](https://github.com/ofand04)
+
+Based on:
+https://codeberg.org/y20k/stayput
