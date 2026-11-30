@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+    <color name="default_transparent">#00ffffff</color>
+    <color name="brand_bg">#FF0F0E17</color>
+    <color name="brand_surface">#FF1B1A2B</color>
+    <color name="brand_surface_2">#FF262440</color>
+    <color name="brand_purple">#FF6D4AFF</color>
+    <color name="brand_purple_soft">#FF9A82FF</color>
+    <color name="brand_green">#FF1FB98F</color>
+    <color name="brand_red">#FFFF4D5E</color>
+    <color name="text_main">#FFF3F2FA</color>
+    <color name="text_muted">#FF9E9BBA</color>
+</resources>
