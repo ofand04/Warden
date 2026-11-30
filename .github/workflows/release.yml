@@ -48,22 +48,24 @@ jobs:
           ANDROID_API=37
 
           PLATFORM_PACKAGE="$(
-            sdkmanager --list | awk -F'|' -v api="platforms;android-${ANDROID_API}" '
+            sdkmanager --list 2>/dev/null | awk -F'|' -v api="$ANDROID_API" '
               {
                 gsub(/^[[:space:]]+|[[:space:]]+$/, "", $1)
-                if ($1 == api) {
+                if ($1 ~ ("^platforms;android-" api "([.][0-9]+)?$")) {
                   print $1
-                  exit
                 }
               }
-            '
+            ' | sort -V | tail -n 1
           )"
 
           if [ -z "$PLATFORM_PACKAGE" ]; then
-            echo "::error::Android SDK platform API ${ANDROID_API} was not found."
+            echo "::error::No Android SDK platform package for API ${ANDROID_API} was found."
+            echo "Available Android 37 packages:"
+            sdkmanager --list 2>/dev/null | grep -E 'platforms;android-37([.]|[[:space:]]|$)' || true
             exit 1
           fi
 
+          echo "Installing $PLATFORM_PACKAGE"
           sdkmanager --install "$PLATFORM_PACKAGE"
 
       - name: Set up Gradle
