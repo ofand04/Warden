@@ -17,6 +17,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Check out
         uses: actions/checkout@v4
@@ -38,7 +39,32 @@ jobs:
           java-version: "21"
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
+
+      - name: Install Android API 37
+        run: |
+          ANDROID_API=37
+
+          PLATFORM_PACKAGE="$(
+            sdkmanager --list | awk -F'|' -v api="platforms;android-${ANDROID_API}" '
+              {
+                gsub(/^[[:space:]]+|[[:space:]]+$/, "", $1)
+                if ($1 == api) {
+                  print $1
+                  exit
+                }
+              }
+            '
+          )"
+
+          if [ -z "$PLATFORM_PACKAGE" ]; then
+            echo "::error::Android SDK platform API ${ANDROID_API} was not found."
+            exit 1
+          fi
+
+          sdkmanager --install "$PLATFORM_PACKAGE"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -54,21 +80,26 @@ jobs:
           KEY_PASSWORD_SECRET: ${{ secrets.KEY_PASSWORD }}
         run: |
           KS="$RUNNER_TEMP/release.jks"
+
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | base64 -d > "$KS"
             echo "KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD_SECRET" >> "$GITHUB_ENV"
             echo "KEY_ALIAS=$KEY_ALIAS_SECRET" >> "$GITHUB_ENV"
             echo "KEY_PASSWORD=$KEY_PASSWORD_SECRET" >> "$GITHUB_ENV"
           else
-            echo "No signing secrets found - generating a throwaway key. A new release cannot be installed over an older one."
+            echo "No signing secrets found - generating a throwaway key."
             PASS="$(openssl rand -hex 16)"
+
             keytool -genkeypair -keystore "$KS" -storetype PKCS12 \
               -alias warden -keyalg RSA -keysize 2048 -validity 10000 \
-              -storepass "$PASS" -keypass "$PASS" -dname "CN=Warden, O=ofand04"
+              -storepass "$PASS" -keypass "$PASS" \
+              -dname "CN=Warden, O=ofand04"
+
             echo "KEYSTORE_PASSWORD=$PASS" >> "$GITHUB_ENV"
             echo "KEY_ALIAS=warden" >> "$GITHUB_ENV"
             echo "KEY_PASSWORD=$PASS" >> "$GITHUB_ENV"
           fi
+
           echo "KEYSTORE_PATH=$KS" >> "$GITHUB_ENV"
 
       - name: Build release APK
@@ -81,8 +112,10 @@ jobs:
       - name: Name the APK
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/release/app-release.apk "dist/Warden-v${{ steps.ver.outputs.version }}.apk"
-          sha256sum "dist/Warden-v${{ steps.ver.outputs.version }}.apk" > "dist/Warden-v${{ steps.ver.outputs.version }}.apk.sha256"
+          cp app/build/outputs/apk/release/app-release.apk \
+            "dist/Warden-v${{ steps.ver.outputs.version }}.apk"
+          sha256sum "dist/Warden-v${{ steps.ver.outputs.version }}.apk" \
+            > "dist/Warden-v${{ steps.ver.outputs.version }}.apk.sha256"
 
       - name: Keep as workflow artifact
         uses: actions/upload-artifact@v4
